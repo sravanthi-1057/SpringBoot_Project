@@ -6,7 +6,8 @@ import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
+import com.collab.editor.dto.ShareDocumentRequest;
+import com.collab.editor.dto.DocumentPermissionResponse;
 import com.collab.editor.dto.DocumentRequest;
 import com.collab.editor.dto.DocumentResponse;
 import com.collab.editor.service.DocumentService;
@@ -20,7 +21,8 @@ public class DocumentController {
     public DocumentController(DocumentService documentService) {
         this.documentService = documentService;
     }
-
+    
+    
     // Create a document
     @PostMapping
     public ResponseEntity<DocumentResponse> createDocument(
@@ -74,4 +76,34 @@ public class DocumentController {
 
         return ResponseEntity.noContent().build();
     }
+
+@PostMapping("/{id}/share")
+public ResponseEntity<DocumentPermissionResponse> shareDocument(
+        @PathVariable Long id,
+        @RequestBody ShareDocumentRequest request,
+        Authentication authentication) {
+
+    return ResponseEntity.ok(
+            documentService.shareDocument(
+                    id, request, authentication.getName()));
+}
+
+@GetMapping("/{id}/shares")
+public ResponseEntity<List<DocumentPermissionResponse>> getDocumentShares(
+        @PathVariable Long id,
+        Authentication authentication) {
+
+    return ResponseEntity.ok(
+            documentService.getDocumentShares(
+                    id, authentication.getName()));
+}
+
+@GetMapping("/shared-with-me")
+public ResponseEntity<List<DocumentResponse>> getSharedDocuments(
+        Authentication authentication) {
+
+    return ResponseEntity.ok(
+            documentService.getSharedDocuments(authentication.getName()));
+}
+
 }
