@@ -1,6 +1,7 @@
 
 package com.collab.editor.config;
 
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -25,9 +26,7 @@ public class SecurityConfig {
 
         http
             .csrf(csrf -> csrf.disable())
-
             .formLogin(form -> form.disable())
-
             .httpBasic(basic -> basic.disable())
 
             .authorizeHttpRequests(auth -> auth
@@ -48,5 +47,18 @@ public class SecurityConfig {
             );
 
         return http.build();
+    }
+
+    // Prevent Spring Boot from registering this filter twice.
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter>
+            jwtFilterRegistration(JwtAuthenticationFilter filter) {
+
+        FilterRegistrationBean<JwtAuthenticationFilter> registration =
+                new FilterRegistrationBean<>(filter);
+
+        registration.setEnabled(false);
+
+        return registration;
     }
 }

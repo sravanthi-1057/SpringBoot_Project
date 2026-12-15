@@ -1,5 +1,5 @@
 package com.collab.editor.controller;
-
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
 
@@ -57,5 +57,13 @@ public class UserController {
         );
 
         return ResponseEntity.ok(response);
+    }
+    @GetMapping("/test-auth")
+    public ResponseEntity<String> testAuth(Authentication authentication) {
+
+        return ResponseEntity.ok(
+            "JWT authentication successful! Logged in as: "
+            + authentication.getName()
+        );
     }
 }
