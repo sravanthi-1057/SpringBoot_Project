@@ -1,3 +1,4 @@
+
 package com.collab.editor.controller;
 
 import org.springframework.web.bind.annotation.*;
@@ -5,6 +6,8 @@ import org.springframework.http.ResponseEntity;
 
 import com.collab.editor.entity.User;
 import com.collab.editor.service.UserService;
+import com.collab.editor.dto.RegisterRequest;
+import com.collab.editor.dto.UserResponse;
 
 @RestController
 @RequestMapping("/api/users")
@@ -17,10 +20,18 @@ public class UserController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<User> registerUser(@RequestBody User user) {
+    public ResponseEntity<UserResponse> registerUser(
+            @RequestBody RegisterRequest request) {
 
-        User savedUser = userService.registerUser(user);
+        User savedUser = userService.registerUser(request);
 
-        return ResponseEntity.ok(savedUser);
+        UserResponse response = new UserResponse(
+            savedUser.getId(),
+            savedUser.getName(),
+            savedUser.getEmail(),
+            savedUser.getCreatedAt()
+        );
+
+        return ResponseEntity.ok(response);
     }
 }
