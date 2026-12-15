@@ -1,4 +1,3 @@
-
 package com.collab.editor.controller;
 
 import org.springframework.web.bind.annotation.*;
@@ -6,17 +5,23 @@ import org.springframework.http.ResponseEntity;
 
 import com.collab.editor.entity.User;
 import com.collab.editor.service.UserService;
+import com.collab.editor.service.JwtService;
 import com.collab.editor.dto.RegisterRequest;
 import com.collab.editor.dto.UserResponse;
+import com.collab.editor.dto.LoginRequest;
+import com.collab.editor.dto.LoginResponse;
 
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
 
     private final UserService userService;
+    private final JwtService jwtService;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService,
+                          JwtService jwtService) {
         this.userService = userService;
+        this.jwtService = jwtService;
     }
 
     @PostMapping("/register")
@@ -30,6 +35,25 @@ public class UserController {
             savedUser.getName(),
             savedUser.getEmail(),
             savedUser.getCreatedAt()
+        );
+
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> loginUser(
+            @RequestBody LoginRequest request) {
+
+        User user = userService.authenticateUser(
+            request.getEmail(),
+            request.getPassword()
+        );
+
+        String token = jwtService.generateToken(user.getEmail());
+
+        LoginResponse response = new LoginResponse(
+            token,
+            "Login successful"
         );
 
         return ResponseEntity.ok(response);
