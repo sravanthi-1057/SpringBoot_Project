@@ -30,10 +30,12 @@ public class SecurityConfig {
             .httpBasic(basic -> basic.disable())
 
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers(
-                    "/api/users/register",
-                    "/api/users/login"
-                ).permitAll()
+            		.requestMatchers(
+            			    "/api/users/register",
+            			    "/api/users/login",
+            			    "/ws",
+            			    "/ws/**"
+            			).permitAll()
                 .anyRequest().authenticated()
             )
 
