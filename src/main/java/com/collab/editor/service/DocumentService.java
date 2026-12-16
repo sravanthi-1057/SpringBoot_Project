@@ -281,5 +281,13 @@ private DocumentPermissionResponse convertPermissionToResponse(
             permission.getSharedAt()
     );
 }
+public void updateContentFromWebSocket(Long documentId, String content) {
+    Document document = documentRepository.findById(documentId)
+            .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Document not found"));
+    document.setContent(content);
+    documentRepository.save(document);
+}
+
 
 }

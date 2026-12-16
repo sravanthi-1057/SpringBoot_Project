@@ -12,9 +12,12 @@
   "dependencies": {
     "@stomp/stompjs": "^7.5.0",
     "axios": "^1.22.0",
+    "lib0": "^0.2.121",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",

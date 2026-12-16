@@ -1,6 +1,6 @@
-
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import api from "./api";
+import { connectToDocument, sendDocumentMessage } from "./websocket";
 import "./App.css";
 
 function App() {
@@ -23,14 +23,17 @@ function App() {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [editingId, setEditingId] = useState(null);
-
+  const [canEdit, setCanEdit] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState("Disconnected");
+  const stompClientRef = useRef(null);
 
   const isLoggedIn = Boolean(
     loggedInEmail && localStorage.getItem("token")
   );
+  const isReadOnly = editingId !== null && !canEdit;
 
   useEffect(() => {
     if (isLoggedIn) {
@@ -38,6 +41,51 @@ function App() {
       loadSharedDocuments();
     }
   }, [isLoggedIn]);
+
+  useEffect(() => {
+    if (!isLoggedIn || editingId === null) {
+      setConnectionStatus("Disconnected");
+      return;
+    }
+
+    const client = connectToDocument(
+      editingId,
+      (data) => {
+        if (data.sender !== loggedInEmail) {
+          const updatedContent = data.content || "";
+
+          setContent(updatedContent);
+
+          setDocuments((prev) =>
+            prev.map((doc) =>
+              doc.id === editingId
+                ? { ...doc, content: updatedContent }
+                : doc
+            )
+          );
+
+          setSharedDocuments((prev) =>
+            prev.map((doc) =>
+              doc.id === editingId
+                ? { ...doc, content: updatedContent }
+                : doc
+            )
+          );
+        }
+      },
+      (status) => {
+        setConnectionStatus(status);
+      }
+    );
+
+    stompClientRef.current = client;
+
+    return () => {
+      stompClientRef.current = null;
+      client.deactivate();
+      setConnectionStatus("Disconnected");
+    };
+  }, [editingId, isLoggedIn, loggedInEmail]);
 
   function showError(err, fallback) {
     const data = err.response?.data;
@@ -112,7 +160,7 @@ function App() {
       showError(err, "Could not load documents.");
     }
   }
-  
+
   async function loadSharedDocuments() {
     try {
       const response = await api.get("/documents/shared-with-me");
@@ -163,9 +211,25 @@ function App() {
     }
   }
 
+  function handleContentChange(event) {
+    if (isReadOnly) return;
+
+    const newContent = event.target.value;
+    setContent(newContent);
+
+    if (editingId !== null) {
+      sendDocumentMessage(
+        stompClientRef.current,
+        editingId,
+        newContent
+      );
+    }
+  }
 
   async function handleSaveDocument(event) {
     event.preventDefault();
+    if (isReadOnly) return;
+
     setMessage("");
     setError("");
     setLoading(true);
@@ -184,7 +248,9 @@ function App() {
       setTitle("");
       setContent("");
       setEditingId(null);
+      setCanEdit(false);
       await loadDocuments();
+      await loadSharedDocuments();
     } catch (err) {
       showError(err, "Could not save the document.");
     } finally {
@@ -192,17 +258,23 @@ function App() {
     }
   }
 
-  function startEditing(document) {
+  function startEditing(document, editable = true) {
     setEditingId(document.id);
+    setCanEdit(editable);
     setTitle(document.title || "");
     setContent(document.content || "");
-    setMessage("");
+    setMessage(
+      editable
+        ? ""
+        : "Viewing in live read-only mode."
+    );
     setError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function cancelEditing() {
     setEditingId(null);
+    setCanEdit(false);
     setTitle("");
     setContent("");
     setMessage("");
@@ -239,9 +311,11 @@ function App() {
 
     setLoggedInEmail("");
     setDocuments([]);
+    setSharedDocuments([]);
     setTitle("");
     setContent("");
     setEditingId(null);
+    setCanEdit(false);
     setMessage("You have logged out.");
     setError("");
     setPage("login");
@@ -267,8 +341,40 @@ function App() {
         <main className="dashboard">
           <section className="document-form">
             <h2>
-              {editingId !== null ? "Edit Document" : "Create New Document"}
+              {editingId !== null
+                ? canEdit
+                  ? "Edit Document"
+                  : "View Document (Live)"
+                : "Create New Document"}
             </h2>
+			<div
+			  style={{
+			    padding: "12px",
+			    margin: "10px 0",
+			    border: "2px solid #333",
+			    borderRadius: "8px",
+			    backgroundColor: "#fff3cd",
+			    color: "#842029",
+			    fontWeight: "bold"
+			  }}
+			>
+			  WebSocket Status: {connectionStatus}
+			</div>
+
+            <div
+              style={{
+                backgroundColor: "#fff3cd",
+                color: "#842029",
+                padding: "12px",
+                margin: "10px 0",
+                border: "2px solid red",
+                borderRadius: "8px",
+                fontWeight: "bold",
+                display: "block",
+              }}
+            >
+              WebSocket Status: {connectionStatus}
+            </div>
 
             <form onSubmit={handleSaveDocument}>
               <input
@@ -276,24 +382,28 @@ function App() {
                 placeholder="Document title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                readOnly={isReadOnly}
                 required
               />
 
               <textarea
                 placeholder="Write your document content here..."
                 value={content}
-                onChange={(e) => setContent(e.target.value)}
+                onChange={handleContentChange}
+                readOnly={isReadOnly}
                 rows="8"
               />
 
               <div className="form-actions">
-                <button className="primary-button" disabled={loading}>
-                  {loading
-                    ? "Saving..."
-                    : editingId !== null
-                      ? "Update Document"
-                      : "Create Document"}
-                </button>
+                {!isReadOnly && (
+                  <button className="primary-button" disabled={loading}>
+                    {loading
+                      ? "Saving..."
+                      : editingId !== null
+                        ? "Update Document"
+                        : "Create Document"}
+                  </button>
+                )}
 
                 {editingId !== null && (
                   <button
@@ -301,7 +411,7 @@ function App() {
                     className="secondary-button"
                     onClick={cancelEditing}
                   >
-                    Cancel
+                    {isReadOnly ? "Close" : "Cancel"}
                   </button>
                 )}
               </div>
@@ -310,142 +420,144 @@ function App() {
 
           {message && <p className="success">{message}</p>}
           {error && <p className="error">{error}</p>}
-			
-		  
-		  <section className="documents-section">
-		    <h2>My Documents</h2>
 
-		    {documents.length === 0 ? (
-		      <p className="empty-message">
-		        You haven't created any documents yet.
-		      </p>
-		    ) : (
-		      <div className="document-list">
-		        {documents.map((document) => (
-		          <article className="document-card" key={document.id}>
-		            <h3>{document.title}</h3>
+          <section className="documents-section">
+            <h2>My Documents</h2>
 
-		            <p className="document-content">
-		              {document.content || "No content yet."}
-		            </p>
+            {documents.length === 0 ? (
+              <p className="empty-message">
+                You haven't created any documents yet.
+              </p>
+            ) : (
+              <div className="document-list">
+                {documents.map((document) => (
+                  <article className="document-card" key={document.id}>
+                    <h3>{document.title}</h3>
 
-		            <div className="form-actions">
-		              <button
-		                className="primary-button"
-		                onClick={() => startEditing(document)}
-		              >
-		                Edit
-		              </button>
+                    <p className="document-content">
+                      {document.content || "No content yet."}
+                    </p>
 
-		              <button
-		                className="secondary-button"
-		                onClick={() => deleteDocument(document.id)}
-		              >
-		                Delete
-		              </button>
-		            </div>
+                    <div className="form-actions">
+                      <button
+                        className="primary-button"
+                        onClick={() => startEditing(document, true)}
+                      >
+                        Edit
+                      </button>
 
-		            <div className="share-panel">
-		              <h4>Share Document</h4>
+                      <button
+                        className="secondary-button"
+                        onClick={() => deleteDocument(document.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
 
-		              <input
-		                type="email"
-		                placeholder="Enter user's email"
-		                value={shareEmail}
-		                onChange={(e) => setShareEmail(e.target.value)}
-		              />
+                    <div className="share-panel">
+                      <h4>Share Document</h4>
 
-		              <select
-		                value={sharePermission}
-		                onChange={(e) => setSharePermission(e.target.value)}
-		              >
-		                <option value="VIEW">VIEW</option>
-		                <option value="EDIT">EDIT</option>
-		              </select>
+                      <input
+                        type="email"
+                        placeholder="Enter user's email"
+                        value={shareEmail}
+                        onChange={(e) => setShareEmail(e.target.value)}
+                      />
 
-		              <button
-		                className="primary-button"
-		                onClick={() => shareDocument(document.id)}
-		              >
-		                Share Document
-		              </button>
+                      <select
+                        value={sharePermission}
+                        onChange={(e) => setSharePermission(e.target.value)}
+                      >
+                        <option value="VIEW">VIEW</option>
+                        <option value="EDIT">EDIT</option>
+                      </select>
 
-		              <button
-		                className="secondary-button"
-		                onClick={() => loadDocumentShares(document.id)}
-		              >
-		                View Shared Users
-		              </button>
+                      <button
+                        className="primary-button"
+                        disabled={sharingDocumentId === document.id}
+                        onClick={() => shareDocument(document.id)}
+                      >
+                        {sharingDocumentId === document.id
+                          ? "Sharing..."
+                          : "Share Document"}
+                      </button>
 
-		              {activeShareDocumentId === document.id &&
-		                documentShares[document.id] && (
-		                  <div>
-		                    <h4>Shared Users</h4>
-		                    {documentShares[document.id].map((share) => (
-		                      <p key={share.id}>
-		                        {share.userEmail} — {share.permission}
-		                      </p>
-		                    ))}
-		                  </div>
-		                )}
-		            </div>
-		          </article>
-		        ))}
-		      </div>
-		    )}
-		  </section>
+                      <button
+                        className="secondary-button"
+                        onClick={() => loadDocumentShares(document.id)}
+                      >
+                        View Shared Users
+                      </button>
 
-		  <section className="documents-section shared-section">
-		    <h2>Documents Shared With Me</h2>
+                      {activeShareDocumentId === document.id &&
+                        documentShares[document.id] && (
+                          <div className="shared-users">
+                            <h4>Shared Users</h4>
+                            {documentShares[document.id].map((share) => (
+                              <p key={share.id}>
+                                {share.userEmail} — {share.permission}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
 
-		    {sharedDocuments.length === 0 ? (
-		      <p className="empty-message">
-		        No documents have been shared with you yet.
-		      </p>
-		    ) : (
-		      <div className="document-list">
-		        {sharedDocuments.map((document) => (
-		          <article className="document-card" key={document.id}>
-		            <h3>{document.title}</h3>
+          <section className="documents-section shared-section">
+            <h2>Documents Shared With Me</h2>
 
-		            <p className="document-content">
-		              {document.content || "No content yet."}
-		            </p>
+            {sharedDocuments.length === 0 ? (
+              <p className="empty-message">
+                No documents have been shared with you yet.
+              </p>
+            ) : (
+              <div className="document-list">
+                {sharedDocuments.map((document) => (
+                  <article className="document-card" key={document.id}>
+                    <h3>{document.title}</h3>
 
-		            <p className="document-date">
-		              Owner: {document.ownerEmail}
-		            </p>
+                    <p className="document-content">
+                      {document.content || "No content yet."}
+                    </p>
 
-		            <p>
-		              Permission: <strong>{document.permission}</strong>
-		            </p>
+                    <p className="document-date">
+                      Owner: {document.ownerEmail}
+                    </p>
 
-		            {document.permission === "EDIT" ? (
-		              <button
-		                className="primary-button"
-		                onClick={() => {
-		                  setEditingId(document.id);
-		                  setTitle(document.title || "");
-		                  setContent(document.content || "");
-		                  setMessage("You can edit this shared document.");
-		                  setError("");
-		                  window.scrollTo({ top: 0, behavior: "smooth" });
-		                }}
-		              >
-		                Edit Shared Document
-		              </button>
-		            ) : (
-		              <p className="view-permission">
-		                You have view-only access. Editing is not allowed.
-		              </p>
-		            )}
-		          </article>
-		        ))}
-		      </div>
-		    )}
-		  </section>
+                    <p>
+                      Permission: <strong>{document.permission}</strong>
+                    </p>
 
-         </main>
+                    {document.permission === "EDIT" ? (
+                      <button
+                        className="primary-button"
+                        onClick={() => startEditing(document, true)}
+                      >
+                        Edit Shared Document
+                      </button>
+                    ) : (
+                      <>
+                        <p className="view-permission">
+                          You have view-only access. Editing is not allowed.
+                        </p>
+                        <button
+                          className="secondary-button"
+                          onClick={() => startEditing(document, false)}
+                        >
+                          View Live
+                        </button>
+                      </>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </main>
       </div>
     );
   }
@@ -543,59 +655,6 @@ function App() {
           {message && <p className="success">{message}</p>}
           {error && <p className="error">{error}</p>}
         </section>
-		
-		<section className="documents-section shared-section">
-		  <h2>Documents Shared With Me</h2>
-
-		  {sharedDocuments.length === 0 ? (
-		    <p className="empty-message">
-		      No documents have been shared with you yet.
-		    </p>
-		  ) : (
-		    <div className="document-list">
-		      {sharedDocuments.map((document) => (
-				
-				<article className="document-card" key={document.id}>
-				  <h3>{document.title}</h3>
-
-				  <p className="document-content">
-				    {document.content || "No content yet."}
-				  </p>
-
-				  <p className="document-date">
-				    Owner: {document.ownerEmail}
-				  </p>
-
-				  <p>
-				    Permission: <strong>{document.permission}</strong>
-				  </p>
-
-				  {document.permission === "EDIT" ? (
-				    <button
-				      className="primary-button"
-				      onClick={() => {
-				        setEditingId(document.id);
-				        setTitle(document.title || "");
-				        setContent(document.content || "");
-				        setMessage("You can edit this shared document.");
-				        setError("");
-				        window.scrollTo({ top: 0, behavior: "smooth" });
-				      }}
-				    >
-				      Edit Shared Document
-				    </button>
-				  ) : (
-				    <p className="view-permission">
-				      You have view-only access. Editing is not allowed.
-				    </p>
-				  )}
-				</article>
-
-		      ))}
-		    </div>
-		  )}
-		</section>
-
       </main>
     </div>
   );

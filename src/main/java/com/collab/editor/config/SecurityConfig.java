@@ -12,7 +12,6 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 import java.util.List;
 
-import org.springframework.context.annotation.Bean;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -38,14 +37,13 @@ public class SecurityConfig {
             .httpBasic(basic -> basic.disable())
 
             .authorizeHttpRequests(auth -> auth
-            		.requestMatchers(
-            			    "/api/users/register",
-            			    "/api/users/login",
-            			    "/ws",
-            			    "/ws/**"
-            			).permitAll()
-                .anyRequest().authenticated()
-            )
+            	    .requestMatchers(
+            	        "/api/users/register",
+            	        "/api/users/login"
+            	    ).permitAll()
+            	    .requestMatchers("/ws", "/ws/**").permitAll()
+            	    .anyRequest().authenticated()
+            	)
 
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
