@@ -6,6 +6,7 @@ public class DocumentMessage {
     private Long documentId;
     private String sender;
     private String content;
+    private String updateData;
 
     public DocumentMessage() {
     }
@@ -32,5 +33,13 @@ public class DocumentMessage {
 
     public void setContent(String content) {
         this.content = content;
+    }
+
+    public String getUpdateData() {
+        return updateData;
+    }
+
+    public void setUpdateData(String updateData) {
+        this.updateData = updateData;
     }
 }

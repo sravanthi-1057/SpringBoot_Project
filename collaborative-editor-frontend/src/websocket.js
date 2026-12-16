@@ -51,10 +51,10 @@ export function connectToDocument(documentId, onMessage, onStatus) {
   });
 
   client.activate();
-
   return client;
 }
 
+// Existing text messaging — kept for compatibility
 export function sendDocumentMessage(client, documentId, content) {
   if (!client || !client.connected) {
     console.error("WebSocket is not connected.");
@@ -63,8 +63,19 @@ export function sendDocumentMessage(client, documentId, content) {
 
   client.publish({
     destination: `/app/document/${documentId}`,
-    body: JSON.stringify({
-      content: content,
-    }),
+    body: JSON.stringify({ content }),
+  });
+}
+
+// New Yjs update messaging
+export function sendYjsUpdate(client, documentId, updateData) {
+  if (!client || !client.connected) {
+    console.error("WebSocket is not connected.");
+    return;
+  }
+
+  client.publish({
+    destination: `/app/document/${documentId}`,
+    body: JSON.stringify({ updateData }),
   });
 }

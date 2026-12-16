@@ -3,6 +3,15 @@ import api from "./api";
 import { connectToDocument, sendDocumentMessage } from "./websocket";
 import "./App.css";
 
+import * as Y from "yjs";
+import {
+  createYjsDocument,
+  encodeUpdate,
+  applyYjsUpdate
+} from "./yjs";
+import { sendYjsUpdate } from "./websocket";
+
+
 function App() {
   const [page, setPage] = useState("login");
   const [name, setName] = useState("");
@@ -29,6 +38,9 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState("Disconnected");
   const stompClientRef = useRef(null);
+  const ydocRef = useRef(null);
+  const ytextRef = useRef(null);
+  const isApplyingRemoteUpdateRef = useRef(false);
 
   const isLoggedIn = Boolean(
     loggedInEmail && localStorage.getItem("token")
@@ -42,47 +54,139 @@ function App() {
     }
   }, [isLoggedIn]);
 
+  
   useEffect(() => {
     if (!isLoggedIn || editingId === null) {
       setConnectionStatus("Disconnected");
       return;
     }
 
-    const client = connectToDocument(
-      editingId,
-      (data) => {
-        if (data.sender !== loggedInEmail) {
-          const updatedContent = data.content || "";
+    let active = true;
+    let ydoc;
+    let ytext;
+    let client;
 
-          setContent(updatedContent);
+    async function startCollaboration() {
+      try {
+        // Create a Yjs document
+        const shared = createYjsDocument();
+        ydoc = shared.ydoc;
+        ytext = shared.ytext;
 
-          setDocuments((prev) =>
-            prev.map((doc) =>
-              doc.id === editingId
-                ? { ...doc, content: updatedContent }
-                : doc
-            )
-          );
+        ydocRef.current = ydoc;
+        ytextRef.current = ytext;
+		// Send only local Yjs changes to the other users
+		ydoc.on("update", (update, origin) => {
+		  if (origin === "local" && stompClientRef.current?.connected) {
+		    sendYjsUpdate(
+		      stompClientRef.current,
+		      editingId,
+		      encodeUpdate(update)
+		    );
+		  }
+		});
 
-          setSharedDocuments((prev) =>
-            prev.map((doc) =>
-              doc.id === editingId
-                ? { ...doc, content: updatedContent }
-                : doc
-            )
-          );
+        // Load previously saved Yjs updates
+        const response = await api.get(
+          `/documents/${editingId}/updates`
+        );
+
+        if (!active) return;
+
+        const updates = Array.isArray(response.data)
+          ? response.data
+          : [];
+
+        updates.forEach((item) => {
+          applyYjsUpdate(ydoc, item.updateData, "load");
+        });
+
+        // If no Yjs updates exist, initialize from document content
+        if (updates.length === 0) {
+          const document = [...documents, ...sharedDocuments]
+            .find((item) => item.id === editingId);
+
+          if (document?.content) {
+            ytext.insert(0, document.content);
+          }
+
+          const initialUpdate = Y.encodeStateAsUpdate(ydoc);
+
+          if (initialUpdate.length > 0) {
+            // Send initial state through WebSocket after connection
+            const encoded = encodeUpdate(initialUpdate);
+
+            client = connectToDocument(
+              editingId,
+              handleYjsMessage,
+              setConnectionStatus
+            );
+
+            stompClientRef.current = client;
+
+            client.onConnect = () => {
+              setConnectionStatus("Connected");
+
+              client.subscribe(
+                `/topic/document/${editingId}`,
+                (message) => {
+                  handleYjsMessage(JSON.parse(message.body));
+                }
+              );
+
+              sendYjsUpdate(client, editingId, encoded);
+            };
+
+            return;
+          }
         }
-      },
-      (status) => {
-        setConnectionStatus(status);
-      }
-    );
 
-    stompClientRef.current = client;
+        // Connect to WebSocket
+        client = connectToDocument(
+          editingId,
+          handleYjsMessage,
+          setConnectionStatus
+        );
+
+        stompClientRef.current = client;
+      } catch (err) {
+        console.error("Yjs collaboration error:", err);
+        setError("Could not start collaborative editing.");
+      }
+    }
+
+    function handleYjsMessage(data) {
+      if (!active || !data.updateData || !ydoc) return;
+
+      if (data.sender === loggedInEmail) return;
+
+      isApplyingRemoteUpdateRef.current = true;
+
+      applyYjsUpdate(ydoc, data.updateData, "remote");
+
+      const updatedContent = ytext.toString();
+      setContent(updatedContent);
+
+      isApplyingRemoteUpdateRef.current = false;
+    }
+
+    startCollaboration();
 
     return () => {
+      active = false;
       stompClientRef.current = null;
-      client.deactivate();
+
+      if (client) {
+        client.deactivate();
+      }
+
+      if (ydoc) {
+        ydoc.destroy();
+      }
+
+      ydocRef.current = null;
+      ytextRef.current = null;
+
       setConnectionStatus("Disconnected");
     };
   }, [editingId, isLoggedIn, loggedInEmail]);
@@ -211,20 +315,18 @@ function App() {
     }
   }
 
+  
   function handleContentChange(event) {
     if (isReadOnly) return;
 
     const newContent = event.target.value;
     setContent(newContent);
 
-    if (editingId !== null) {
-      sendDocumentMessage(
-        stompClientRef.current,
-        editingId,
-        newContent
-      );
+    if (editingId !== null && ytextRef.current) {
+      updateYjsText(ytextRef.current, newContent);
     }
   }
+
 
   async function handleSaveDocument(event) {
     event.preventDefault();
