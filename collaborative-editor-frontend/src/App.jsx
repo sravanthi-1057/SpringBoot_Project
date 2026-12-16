@@ -7,7 +7,8 @@ import * as Y from "yjs";
 import {
   createYjsDocument,
   encodeUpdate,
-  applyYjsUpdate
+  applyYjsUpdate,  
+  updateYjsText
 } from "./yjs";
 import { sendYjsUpdate } from "./websocket";
 
@@ -100,6 +101,8 @@ function App() {
         updates.forEach((item) => {
           applyYjsUpdate(ydoc, item.updateData, "load");
         });
+		// Display the restored content in the editor
+		setContent(ytext.toString());
 
         // If no Yjs updates exist, initialize from document content
         if (updates.length === 0) {
@@ -111,34 +114,28 @@ function App() {
           }
 
           const initialUpdate = Y.encodeStateAsUpdate(ydoc);
+		  
+		  if (initialUpdate.length > 0) {
+		    const encoded = encodeUpdate(initialUpdate);
 
-          if (initialUpdate.length > 0) {
-            // Send initial state through WebSocket after connection
-            const encoded = encodeUpdate(initialUpdate);
+		    client = connectToDocument(
+		      editingId,
+		      handleYjsMessage,
+		      setConnectionStatus,
+		      () => {
+		        sendYjsUpdate(
+		          stompClientRef.current,
+		          editingId,
+		          encoded
+		        );
+		      }
+		    );
 
-            client = connectToDocument(
-              editingId,
-              handleYjsMessage,
-              setConnectionStatus
-            );
+		    stompClientRef.current = client;
 
-            stompClientRef.current = client;
+		    return;
+		  }
 
-            client.onConnect = () => {
-              setConnectionStatus("Connected");
-
-              client.subscribe(
-                `/topic/document/${editingId}`,
-                (message) => {
-                  handleYjsMessage(JSON.parse(message.body));
-                }
-              );
-
-              sendYjsUpdate(client, editingId, encoded);
-            };
-
-            return;
-          }
         }
 
         // Connect to WebSocket

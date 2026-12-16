@@ -1,7 +1,12 @@
 
 import { Client } from "@stomp/stompjs";
 
-export function connectToDocument(documentId, onMessage, onStatus) {
+export function connectToDocument(
+  documentId,
+  onMessage,
+  onStatus,
+  onConnected
+) {
   const token = localStorage.getItem("token");
 
   if (!token) {
@@ -10,11 +15,9 @@ export function connectToDocument(documentId, onMessage, onStatus) {
 
   const client = new Client({
     brokerURL: "ws://localhost:8080/ws",
-
     connectHeaders: {
       Authorization: `Bearer ${token}`,
     },
-
     reconnectDelay: 5000,
 
     onConnect: () => {
@@ -24,16 +27,14 @@ export function connectToDocument(documentId, onMessage, onStatus) {
       client.subscribe(
         `/topic/document/${documentId}`,
         (message) => {
-          const data = JSON.parse(message.body);
-          onMessage(data);
+          onMessage(JSON.parse(message.body));
         }
       );
+
+      onConnected?.();
     },
 
-    onDisconnect: () => {
-      console.log("WebSocket disconnected!");
-      onStatus?.("Disconnected");
-    },
+    onDisconnect: () => onStatus?.("Disconnected"),
 
     onStompError: (frame) => {
       console.error("STOMP error:", frame.headers.message);
@@ -41,25 +42,19 @@ export function connectToDocument(documentId, onMessage, onStatus) {
     },
 
     onWebSocketError: (error) => {
-      console.error("WebSocket connection error:", error);
+      console.error("WebSocket error:", error);
       onStatus?.("Connection error");
     },
 
-    onWebSocketClose: () => {
-      onStatus?.("Disconnected");
-    },
+    onWebSocketClose: () => onStatus?.("Disconnected"),
   });
 
   client.activate();
   return client;
 }
 
-// Existing text messaging — kept for compatibility
 export function sendDocumentMessage(client, documentId, content) {
-  if (!client || !client.connected) {
-    console.error("WebSocket is not connected.");
-    return;
-  }
+  if (!client || !client.connected) return;
 
   client.publish({
     destination: `/app/document/${documentId}`,
@@ -67,7 +62,6 @@ export function sendDocumentMessage(client, documentId, content) {
   });
 }
 
-// New Yjs update messaging
 export function sendYjsUpdate(client, documentId, updateData) {
   if (!client || !client.connected) {
     console.error("WebSocket is not connected.");
