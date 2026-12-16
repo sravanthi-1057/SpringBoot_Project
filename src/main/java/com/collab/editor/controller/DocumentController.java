@@ -11,6 +11,8 @@ import com.collab.editor.dto.DocumentPermissionResponse;
 import com.collab.editor.dto.DocumentRequest;
 import com.collab.editor.dto.DocumentResponse;
 import com.collab.editor.service.DocumentService;
+import com.collab.editor.dto.SharedDocumentResponse;
+import org.springframework.web.bind.annotation.GetMapping;
 
 @RestController
 @RequestMapping("/api/documents")
@@ -98,12 +100,14 @@ public ResponseEntity<List<DocumentPermissionResponse>> getDocumentShares(
                     id, authentication.getName()));
 }
 
+
 @GetMapping("/shared-with-me")
-public ResponseEntity<List<DocumentResponse>> getSharedDocuments(
+public ResponseEntity<List<SharedDocumentResponse>> getSharedDocuments(
         Authentication authentication) {
 
     return ResponseEntity.ok(
-            documentService.getSharedDocuments(authentication.getName()));
+            documentService.getSharedDocuments(authentication.getName())
+    );
 }
 
 }

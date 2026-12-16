@@ -18,6 +18,7 @@ import com.collab.editor.repository.DocumentRepository;
 import com.collab.editor.repository.UserRepository;
 import com.collab.editor.dto.DocumentRequest;
 import com.collab.editor.dto.DocumentResponse;
+import com.collab.editor.dto.SharedDocumentResponse;
 
 @Service
 @Transactional
@@ -241,16 +242,31 @@ public List<DocumentPermissionResponse> getDocumentShares(
             .toList();
 }
 
-public List<DocumentResponse> getSharedDocuments(String email) {
+
+
+public List<SharedDocumentResponse> getSharedDocuments(String email) {
 
     User user = getUser(email);
 
     return permissionRepository.findByUser_Id(user.getId())
             .stream()
-            .map(permission -> convertToResponse(
-                    permission.getDocument()))
+            .map(permission -> {
+
+                Document document = permission.getDocument();
+
+                return new SharedDocumentResponse(
+                        document.getId(),
+                        document.getTitle(),
+                        document.getContent(),
+                        permission.getPermission(),
+                        document.getCreatedBy().getEmail(),
+                        document.getCreatedAt(),
+                        document.getUpdatedAt()
+                );
+            })
             .toList();
 }
+
 
 private DocumentPermissionResponse convertPermissionToResponse(
         DocumentPermission permission) {
